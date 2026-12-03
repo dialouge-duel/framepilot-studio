@@ -127,10 +127,10 @@ app.post('/api/generation/jobs', ready, auth, asyncRoute(async(req,res)=>{
   await pool.query("update generation_jobs set provider_job_id=$1,provider_status=$2,updated_at=now() where id=$3",[submitted.providerJobId,submitted.providerStatus,job.id]);
   return res.status(202).json({job:{id:job.id,status:'queued',creditsReserved:credits}});
  } catch(e) {
-  const c=await pool.connect();
-  try{await c.query('begin');await releaseReservation(c,req.user.sub,job.id,credits,'Provider submission failed; reservation released');await c.query("update generation_jobs set status='failed',error_code='provider_submission_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);await c.query('commit');}
-  catch(err){await c.query('rollback');throw err;}finally{c.release();}
-  return res.status(502).json({error:'provider_submission_failed',jobId:job.id});
+  // A network error may happen after Runpod accepted the request. Keep the
+  // reservation and mark for reconciliation rather than issuing a false refund.
+  await pool.query("update generation_jobs set status='reconciling',error_code='provider_submission_ambiguous',updated_at=now() where id=$1",[job.id]);
+  return res.status(202).json({job:{id:job.id,status:'reconciling',creditsReserved:credits},notice:'Submission is being reconciled; reserved credits have not been charged or released.'});
  }
 }));
 app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
@@ -145,6 +145,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
   await c.query('begin');
   const locked=await c.query('select * from generation_jobs where id=$1 and user_id=$2 for update',[job.id,req.user.sub]);
   const current=locked.rows[0];
+  if(['succeeded','failed','cancelled'].includes(current.status)){await c.query('commit');const terminal=await pool.query('select id,status,quote_credits,reserved_credits,output_duration_seconds,download_url,download_url_expires_at,error_code from generation_jobs where id=$1',[job.id]);return res.json({job:terminal.rows[0]});}
   if(result.status==='running'||result.status==='queued'){
    await c.query('update generation_jobs set status=$1,provider_status=$2,updated_at=now() where id=$3',[result.status,result.status,job.id]);
   } else if(result.status==='failed'){
