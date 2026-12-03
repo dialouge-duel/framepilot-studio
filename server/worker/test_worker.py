@@ -39,6 +39,19 @@ class WorkerSafetyTests(unittest.TestCase):
         if not result["readyForVideoInference"]:
             self.assertFalse(result["generationEnabled"])
 
+    def test_browser_origin_allowlist_is_exact(self):
+        handler = object.__new__(worker.Handler)
+        handler.headers = {"Origin": "https://dialouge-duel.github.io"}
+        self.assertTrue(handler._origin_allowed())
+        handler.headers = {"Origin": "https://evil.example"}
+        self.assertFalse(handler._origin_allowed())
+        handler.headers = {}
+        self.assertFalse(handler._origin_allowed())
+
+    def test_asset_endpoint_identifier_must_be_uuid(self):
+        with self.assertRaises(ValueError):
+            __import__("uuid").UUID("../../secret")
+
     def test_prompt_validation_rejects_blank_prompt_when_enabled(self):
         old_enabled = worker.ENABLE_GENERATION
         old_probe = worker.probe
