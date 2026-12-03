@@ -22,4 +22,5 @@ jobs:
           node-version: 20
       - run: npm install --ignore-scripts
       - run: node --check src/index.js
+      - run: python3 -m py_compile worker/worker.py
       - run: npm test
