@@ -25,6 +25,6 @@ jobs:
       - run: node --check src/index.js
       - run: python3 -c 'import re; from pathlib import Path; html=Path("../index.html").read_text(); scripts=re.findall(r"<script>(.*?)</script>", html, re.S); Path("/tmp/framepilot-ui.js").write_text(scripts[-1])'
       - run: node --check /tmp/framepilot-ui.js
-      - run: python3 -m py_compile worker/worker.py
+      - run: python3 -m py_compile worker/worker.py worker/diagnose.py
       - run: python3 -m unittest discover -s worker -p 'test_*.py' -v
       - run: npm test
