@@ -1,50 +1,38 @@
 # FramePilot Studio
 
-**Private beta prototype v0.2** — a cost-aware short-form video production planner.
+**Public free beta prototype v0.3** — a browser-based short-form video planning and local editing workspace.
 
-FramePilot helps creators turn a brief into an editable script, scene plan, storyboard directions and a production checklist before spending money on generated media.
+Live beta: https://dialouge-duel.github.io/framepilot-studio/
+
+## What works today
+- Creative brief and template-based script/scene plan (not LLM-generated).
+- Editable dialogue, storyboard directions and scene production methods.
+- Character/brand continuity notes.
+- Scene-level prompt preparation and export (prompts only; no media generated).
+- Browser-local project saving and production-pack download.
+- Local Editor: upload scene images/videos, optional audio, burn dialogue captions, assemble a vertical 9:16 WebM using browser MediaRecorder.
+- Plans & Credits preview showing the approved proposed model: 50 one-time welcome credits, hybrid monthly/yearly subscriptions plus top-ups, Creator ₹399/month. This is informational only; no credits are issued and no checkout is enabled.
+
+## Honest limitations
+This is not yet the complete AI production platform. There is no connected LLM, image/video/voice generation provider, user authentication, cloud project storage, server-side wallet, billing backend or payment processing. Local Editor exports WebM in supported browsers and requires users to provide media files. Video export and audio mixing are browser/device dependent. The 50-credit first-video allocation is a proposed target and is not promised as a live allowance until generation provider costs are measured.
+
+## Zero-spend policy
+No paid APIs, subscriptions, AI generation credits or payment services are enabled. Do not add secrets to frontend code. Real AI generation and secure billing require a server-side backend and explicit approval before activating paid services.
+
+## Monetization architecture
+- [Monetization architecture](docs/MONETIZATION_ARCHITECTURE.md)
+- [PostgreSQL schema blueprint](docs/monetization_schema.sql)
+
+These are design artifacts only, not deployed services.
 
 ## Run locally
+Open index.html in a modern browser. For service-worker testing, serve the folder over localhost or HTTPS.
 
-Open `index.html` in a modern browser. For PWA/service-worker testing, serve the folder over localhost or HTTPS.
-
-## Current features
-
-- Responsive web interface
-- Editable script and scene breakdown
-- Scene timing for 15–60 second formats
-- Editable storyboard visual directions
-- Per-scene production method selection
-- Scene prompt builder
-- Character/brand continuity notes
-- Browser-local project saving (localStorage)
-- Downloadable production pack
-- Basic PWA manifest and service worker
-
-## Important limitations
-
-This is **not yet a complete AI generation platform**. Script and storyboard drafts are rule/template-based; no LLM is connected. Image, video, voice generation, automatic editing, cloud accounts, cross-device sync, customer database, subscriptions and payments are not implemented. Saved projects remain in the local browser.
-
-## Zero-upfront-cost policy
-
-No paid APIs, hosting or subscriptions are enabled. A public static beta can use a free static-hosting tier subject to provider limits. Real AI generation at commercial scale needs a funded provider or verified free allowance. Play Store and App Store publication require developer enrolment fees.
-
-## Next milestones
-
-1. Public static beta deployment.
-2. Connect a real script-generation model with safe usage limits.
-3. Add optional image/video/voice providers and transparent credit accounting.
-4. Implement authenticated cloud projects and billing only after cost and demand validation.
-5. Prepare Android/iOS wrappers and store compliance.
-
-
-## Publish the free beta with GitHub Pages
-
-The deployment workflow is already committed at `.github/workflows/deploy.yml`. GitHub blocked its first run because Pages has not yet been enabled for this repository and the connected deployment token cannot create the Pages site on your behalf.
-
-One-time repository setting:
-1. Open **Settings → Pages** in this repository.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Open **Actions → Deploy FramePilot Studio to GitHub Pages** and use **Re-run jobs** on the latest failed run.
-
-After that setup, future commits to `main` trigger deployment automatically. The expected site address is `https://dialouge-duel.github.io/framepilot-studio/`; it is not live until the workflow completes successfully.
+## Roadmap / launch gates
+1. Improve and browser-test the local editing/export workflow.
+2. Select a backend, database and authentication provider with verified free-tier constraints.
+3. Implement secure accounts, server-side credit ledger and wallet.
+4. Validate real generation unit costs before publishing credit allowances.
+5. Obtain explicit approval before connecting any paid AI provider or enabling Razorpay test/live checkout.
+6. Add subscriptions, annual billing and top-ups with verified webhooks, refunds, cancellations and reconciliation.
+7. Consider mobile app packaging only after the web product has a stable production backend. App store developer enrolment fees are not zero.
