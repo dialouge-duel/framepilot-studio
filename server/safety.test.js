@@ -20,3 +20,12 @@ test('API validates JWT issuer and algorithm',()=>{
  const source=fs.readFileSync(require.resolve('./src/index.js'),'utf8');
  assert.match(source,/issuer:'framepilot-studio', algorithms:\['HS256'\]/);
 });
+
+test('credit ledger routine is idempotent and prevents negative balances',()=>{
+ const fs=require('node:fs');
+ const schema=fs.readFileSync(require.resolve('./db/schema.sql'),'utf8');
+ assert.match(schema,/on conflict \(idempotency_key\) do nothing/i);
+ assert.match(schema,/available \+ p_available_delta >= 0/i);
+ assert.match(schema,/reserved \+ p_reserved_delta >= 0/i);
+ assert.match(schema,/wallet_missing_or_insufficient_balance/);
+});
