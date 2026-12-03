@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const crypto = require('node:crypto');
+const { createRunpodClient } = require('./providers/runpod');
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -91,10 +92,77 @@ app.post('/api/webhooks/razorpay', asyncRoute(async(req,res)=>{
 
 app.post('/api/generation/quote', ready, auth, (req,res)=>{
  if(!aiEnabled)return res.status(503).json({error:'generation_disabled',message:'No AI provider is connected. No credits will be deducted.'});
- res.status(501).json({error:'generation_pricing_not_configured'});
+ const input=z.object({prompt:z.string().trim().min(1).max(12000),seconds:z.number().int().min(1).max(5),aspectRatio:z.enum(['9:16','16:9','1:1']).default('9:16')}).safeParse(req.body);
+ if(!input.success)return res.status(400).json({error:'invalid_input'});
+ res.json({credits:input.data.seconds,seconds:input.data.seconds,model:'Wan2.2-TI2V-5B',notice:'Quote only; credits are reserved only when a job is submitted.'});
 });
-app.post('/api/generation/jobs', ready, auth, (req,res)=>res.status(503).json({error:'generation_disabled',message:'Generation orchestration is not enabled.'}));
-app.get('/api/generation/jobs/:id', ready, auth, (req,res)=>res.status(503).json({error:'generation_disabled'}));
+const runpod = () => createRunpodClient();
+async function releaseReservation(client, userId, jobId, credits, description) {
+ await client.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',
+  [userId,'release',credits,-credits,'generation_job',jobId,'job-release:'+jobId,description]);
+}
+app.post('/api/generation/jobs', ready, auth, asyncRoute(async(req,res)=>{
+ if(!aiEnabled)return res.status(503).json({error:'generation_disabled',message:'Hosted generation is disabled. No credits will be deducted.'});
+ let provider;
+ try { provider=runpod(); } catch { return res.status(503).json({error:'provider_not_configured'}); }
+ const parsed=z.object({prompt:z.string().trim().min(1).max(12000),seconds:z.number().int().min(1).max(5),aspectRatio:z.enum(['9:16','16:9','1:1']).default('9:16'),idempotencyKey:z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:'invalid_input'});
+ const {prompt,seconds,aspectRatio,idempotencyKey}=parsed.data, credits=seconds;
+ const client=await pool.connect(); let job;
+ try {
+  await client.query('begin');
+  const prior=await client.query('select id,status,quote_credits from generation_jobs where user_id=$1 and idempotency_key=$2',[req.user.sub,idempotencyKey]);
+  if(prior.rowCount){await client.query('commit');return res.status(200).json({job:{id:prior.rows[0].id,status:prior.rows[0].status,credits:prior.rows[0].quote_credits},idempotentReplay:true});}
+  const wallet=await client.query('select available from wallets where user_id=$1 for update',[req.user.sub]);
+  if(!wallet.rowCount || wallet.rows[0].available<credits){await client.query('rollback');return res.status(402).json({error:'insufficient_credits',required:credits,available:wallet.rowCount?wallet.rows[0].available:0});}
+  const inserted=await client.query("insert into generation_jobs(user_id,job_type,provider,model,quote_credits,reserved_credits,status,idempotency_key,prompt,requested_seconds,aspect_ratio) values($1,'video','runpod','Wan2.2-TI2V-5B',$2,$2,'queued',$3,$4,$5,$6) returning id",[req.user.sub,credits,idempotencyKey,prompt,seconds,aspectRatio]);
+  job=inserted.rows[0];
+  await client.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',
+   [req.user.sub,'reserve',-credits,credits,'generation_job',job.id,'job-reserve:'+job.id,'Reserve credits for video generation']);
+  await client.query('commit');
+ } catch(e){await client.query('rollback');if(e.code==='23505')return res.status(409).json({error:'idempotency_conflict'});throw e;}
+ finally{client.release();}
+ try {
+  const submitted=await provider.submit({prompt,seconds,aspectRatio,requestId:job.id});
+  await pool.query("update generation_jobs set provider_job_id=$1,provider_status=$2,updated_at=now() where id=$3",[submitted.providerJobId,submitted.providerStatus,job.id]);
+  return res.status(202).json({job:{id:job.id,status:'queued',creditsReserved:credits}});
+ } catch(e) {
+  const c=await pool.connect();
+  try{await c.query('begin');await releaseReservation(c,req.user.sub,job.id,credits,'Provider submission failed; reservation released');await c.query("update generation_jobs set status='failed',error_code='provider_submission_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);await c.query('commit');}
+  catch(err){await c.query('rollback');throw err;}finally{c.release();}
+  return res.status(502).json({error:'provider_submission_failed',jobId:job.id});
+ }
+}));
+app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
+ const found=await pool.query('select id,user_id,status,quote_credits,reserved_credits,provider_job_id,provider_status,output_storage_key,output_duration_seconds,error_code from generation_jobs where id=$1 and user_id=$2',[req.params.id,req.user.sub]);
+ if(!found.rowCount)return res.status(404).json({error:'job_not_found'});
+ const job=found.rows[0];
+ if(!aiEnabled || !job.provider_job_id || ['succeeded','failed','cancelled'].includes(job.status))return res.json({job});
+ let result;
+ try{result=await runpod().getStatus(job.provider_job_id);}catch{return res.status(502).json({error:'provider_status_unavailable',job:{id:job.id,status:job.status}});}
+ const c=await pool.connect();
+ try{
+  await c.query('begin');
+  const locked=await c.query('select * from generation_jobs where id=$1 and user_id=$2 for update',[job.id,req.user.sub]);
+  const current=locked.rows[0];
+  if(result.status==='running'||result.status==='queued'){
+   await c.query('update generation_jobs set status=$1,provider_status=$2,updated_at=now() where id=$3',[result.status,result.status,job.id]);
+  } else if(result.status==='failed'){
+   await releaseReservation(c,req.user.sub,job.id,current.reserved_credits,'Generation failed; reserved credits refunded');
+   await c.query("update generation_jobs set status='failed',provider_status='FAILED',error_code='provider_generation_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);
+  } else if(result.status==='succeeded'){
+   const out=result.output, actual=Number(out.durationSeconds), charged=Math.ceil(actual);
+   if(!Number.isFinite(actual)||actual<=0||actual>current.requested_seconds+0.15||charged>current.reserved_credits||!out.storage?.key||!out.downloadUrl)throw new Error('provider_output_validation_failed');
+   const refund=current.reserved_credits-charged;
+   if(refund>0)await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'release',refund,-refund,'generation_job',job.id,'job-settle:'+job.id,'Refund unused reserved credits']);
+   else await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'consume',0,-charged,'generation_job',job.id,'job-settle:'+job.id,'Settle generated video credits']);
+   await c.query("update generation_jobs set status='succeeded',provider_status='COMPLETED',output_storage_key=$1,output_duration_seconds=$2,download_url=$3,download_url_expires_at=now()+($4::int * interval '1 second'),reserved_credits=0,completed_at=now(),updated_at=now() where id=$5",[out.storage.key,actual,out.downloadUrl,Number(out.downloadUrlExpiresInSeconds||3600),job.id]);
+  }
+  await c.query('commit');
+ }catch(e){await c.query('rollback');if(e.message==='provider_output_validation_failed')return res.status(502).json({error:'provider_output_validation_failed'});throw e;}finally{c.release();}
+ const updated=await pool.query('select id,status,quote_credits,reserved_credits,output_duration_seconds,download_url,download_url_expires_at,error_code from generation_jobs where id=$1',[job.id]);
+ res.json({job:updated.rows[0]});
+}));
 
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'internal_error',requestId:crypto.randomUUID()});});
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
