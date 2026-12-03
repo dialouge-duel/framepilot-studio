@@ -40,6 +40,12 @@ The initial model produces a native 121-frame (five-second at 24 fps) clip. The 
 
 The worker runs one generation at a time and rejects concurrent work with \`409 worker_busy\`. It uses argument arrays (never a shell), bounded request bodies, bounded runtime, path confinement for reference images, and deletes partial outputs on failure.
 
+## Browser pairing and scene handoff
+
+The FramePilot AI Create tab can connect to this worker at `http://127.0.0.1:8790` using the bearer token configured in the worker environment. The browser stores the token in session storage only. The worker accepts browser requests only from the official GitHub Pages origin and a small localhost development allowlist, responds to CORS/private-network preflight, and still requires bearer authorization. Do not expose the worker on a LAN or public interface.
+
+After a successful connection, AI Create can submit one video scene (1–5 seconds), download the generated MP4 through the authenticated asset endpoint, and save it into the project's browser media store for the local editor. Wan 2.2 TI2V-5B currently renders a native five-second window; shorter requests are trimmed. Scene durations longer than five seconds produce a five-second generated source clip that the editor can loop/hold according to its timeline.
+
 ## Important current boundary
 
-This worker is not connected to the public FramePilot website or backend yet. A browser cannot silently launch a local process; a deliberate desktop/local-worker pairing flow is needed. The public site must not claim generation is available until that pairing, job persistence, asset transfer, failure reconciliation and real-device end-to-end tests are complete. No billing or credit wallet is connected here.
+This is a local-compute beta, not universal hosted generation. The worker must already be installed and running on the same computer, with model weights, dependencies, CUDA GPU, FFmpeg and FFprobe. A compatible NVIDIA GPU with at least 24 GB VRAM is required by this initial readiness check. Browser private-network permissions can vary by browser/version. No backend job persistence, user account, credit ledger, billing, remote GPU pool, image generation or voice generation is connected. Do not market generation as available to all visitors; it works only when a user's own local worker is correctly configured and passes the readiness check.
