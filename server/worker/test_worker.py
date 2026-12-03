@@ -154,6 +154,19 @@ class WorkerHttpIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertIn(b"asset_not_found", payload)
 
+    def test_read_only_diagnostic_reports_missing_runtime_without_enabling_generation(self):
+        import sys
+        sys.path.insert(0, str(MODULE.parent))
+        try:
+            import diagnose
+            report = diagnose.build_report()
+            self.assertIn("ready", report)
+            self.assertFalse(report["generationEnabled"])
+            self.assertEqual(len(report["checks"]), 8)
+            self.assertTrue(report["nextSteps"])
+        finally:
+            sys.path.pop(0)
+
 
 if __name__ == "__main__":
     unittest.main()
