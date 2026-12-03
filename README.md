@@ -36,3 +36,15 @@ No paid APIs, hosting or subscriptions are enabled. A public static beta can use
 3. Add optional image/video/voice providers and transparent credit accounting.
 4. Implement authenticated cloud projects and billing only after cost and demand validation.
 5. Prepare Android/iOS wrappers and store compliance.
+
+
+## Publish the free beta with GitHub Pages
+
+The deployment workflow is already committed at `.github/workflows/deploy.yml`. GitHub blocked its first run because Pages has not yet been enabled for this repository and the connected deployment token cannot create the Pages site on your behalf.
+
+One-time repository setting:
+1. Open **Settings → Pages** in this repository.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open **Actions → Deploy FramePilot Studio to GitHub Pages** and use **Re-run jobs** on the latest failed run.
+
+After that setup, future commits to `main` trigger deployment automatically. The expected site address is `https://dialouge-duel.github.io/framepilot-studio/`; it is not live until the workflow completes successfully.
