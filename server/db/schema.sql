@@ -84,3 +84,55 @@ create table if not exists generation_jobs (
  created_at timestamptz not null default now(),
  completed_at timestamptz
 );
+
+
+-- Atomic, idempotent wallet mutation. The caller must use one database transaction.
+-- A duplicate idempotency key is a no-op; an invalid/insufficient balance aborts the transaction.
+create or replace function framepilot_apply_credit_entry(
+ p_user_id uuid,
+ p_entry_type text,
+ p_available_delta integer,
+ p_reserved_delta integer,
+ p_reference_type text,
+ p_reference_id text,
+ p_idempotency_key text,
+ p_description text
+) returns boolean
+language plpgsql
+as $$
+declare
+ v_inserted integer;
+begin
+ if p_available_delta = 0 and p_reserved_delta = 0 then
+  raise exception 'credit_entry_must_change_balance';
+ end if;
+
+ insert into credit_ledger(
+  user_id, entry_type, available_delta, reserved_delta,
+  reference_type, reference_id, idempotency_key, description
+ ) values (
+  p_user_id, p_entry_type, p_available_delta, p_reserved_delta,
+  p_reference_type, p_reference_id, p_idempotency_key, p_description
+ )
+ on conflict (idempotency_key) do nothing;
+
+ get diagnostics v_inserted = row_count;
+ if v_inserted = 0 then
+  return false;
+ end if;
+
+ update wallets
+ set available = available + p_available_delta,
+     reserved = reserved + p_reserved_delta,
+     updated_at = now()
+ where user_id = p_user_id
+   and available + p_available_delta >= 0
+   and reserved + p_reserved_delta >= 0;
+
+ if not found then
+  raise exception 'wallet_missing_or_insufficient_balance';
+ end if;
+
+ return true;
+end;
+$$;
