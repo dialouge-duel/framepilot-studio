@@ -13,7 +13,9 @@ const app = express();
 const port = Number(process.env.PORT || 8787);
 const billingEnabled = process.env.BILLING_MODE === 'enabled';
 const aiEnabled = process.env.AI_PROVIDER_MODE === 'enabled';
-const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false } }) : null;
+const isLocalDatabase = process.env.DATABASE_URL && /(localhost|127\.0\.0\.1)(:\d+)?\//i.test(process.env.DATABASE_URL);
+const databaseSsl = !process.env.DATABASE_URL || isLocalDatabase ? false : { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' };
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: databaseSsl }) : null;
 
 app.disable('x-powered-by');
 app.use(helmet());
@@ -27,7 +29,7 @@ const ready = (req,res,next) => { if (!pool) return res.status(503).json({ error
 const auth = asyncRoute(async (req,res,next) => {
  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i,'');
  if (!token) return res.status(401).json({error:'authentication_required'});
- try { req.user = jwt.verify(token, process.env.JWT_SECRET); next(); }
+ try { req.user = jwt.verify(token, process.env.JWT_SECRET, { issuer:'framepilot-studio', algorithms:['HS256'] }); next(); }
  catch { return res.status(401).json({error:'invalid_token'}); }
 });
 const signToken = user => jwt.sign({ sub:user.id, email:user.email }, process.env.JWT_SECRET, { expiresIn:'7d', issuer:'framepilot-studio' });
