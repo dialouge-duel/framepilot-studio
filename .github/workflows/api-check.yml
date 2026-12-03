@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - 'index.html'
       - '.github/workflows/api-check.yml'
   pull_request:
     paths:
@@ -22,6 +23,8 @@ jobs:
           node-version: 20
       - run: npm install --ignore-scripts
       - run: node --check src/index.js
+      - run: python3 -c 'import re; from pathlib import Path; html=Path("../index.html").read_text(); scripts=re.findall(r"<script>(.*?)</script>", html, re.S); Path("/tmp/framepilot-ui.js").write_text(scripts[-1])'
+      - run: node --check /tmp/framepilot-ui.js
       - run: python3 -m py_compile worker/worker.py
       - run: python3 -m unittest discover -s worker -p 'test_*.py' -v
       - run: npm test
