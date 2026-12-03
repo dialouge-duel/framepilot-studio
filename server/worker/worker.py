@@ -24,6 +24,7 @@ ENABLE_GENERATION = os.environ.get("FRAMEPILOT_ENABLE_GENERATION", "false").lowe
 MAX_GENERATION_SECONDS = int(os.environ.get("FRAMEPILOT_GENERATION_TIMEOUT", "1800"))
 GENERATION_LOCK = threading.Lock()
 MAX_BODY = 32 * 1024
+ALLOWED_ORIGINS = {"https://dialouge-duel.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
 
 def probe() -> dict:
@@ -151,7 +152,7 @@ def generate_video(payload: dict) -> dict:
         if not final_path.is_file() or actual_seconds <= 0 or actual_seconds > float(seconds) + 0.15:
             raise RuntimeError("output_validation_failed")
         raw_path.unlink(missing_ok=True)
-        return {"jobId": job_id, "status": "succeeded", "outputPath": str(final_path), "durationSeconds": round(actual_seconds, 3), "creditsTarget": int(__import__("math").ceil(actual_seconds)), "model": "Wan2.2-TI2V-5B"}
+        return {"jobId": job_id, "status": "succeeded", "downloadUrl": "/v1/assets/" + job_id, "durationSeconds": round(actual_seconds, 3), "creditsTarget": int(__import__("math").ceil(actual_seconds)), "model": "Wan2.2-TI2V-5B"}
     except Exception:
         raw_path.unlink(missing_ok=True)
         final_path.unlink(missing_ok=True)
@@ -161,28 +162,78 @@ def generate_video(payload: dict) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _origin_allowed(self) -> bool:
+        return self.headers.get("Origin", "") in ALLOWED_ORIGINS
+
+    def _cors(self) -> None:
+        origin = self.headers.get("Origin", "")
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+
     def _send(self, status: int, body: dict) -> None:
         encoded = json.dumps(body, separators=(",", ":")).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(encoded)))
         self.send_header("Cache-Control", "no-store")
+        self._cors()
         self.end_headers()
         self.wfile.write(encoded)
+
+    def do_OPTIONS(self):
+        if not self._origin_allowed():
+            return self._send(403, {"error": "origin_not_allowed"})
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _require_origin(self) -> bool:
+        if not self._origin_allowed():
+            self._send(403, {"error": "origin_not_allowed"})
+            return False
+        return True
 
     def _authorized(self) -> bool:
         return bool(TOKEN) and self.headers.get("Authorization") == "Bearer " + TOKEN
 
     def do_GET(self):
-        if self.path not in ("/health", "/v1/capabilities"):
-            return self._send(404, {"error": "not_found"})
+        if not self._require_origin():
+            return
         if not self._authorized():
             return self._send(401, {"error": "unauthorized"})
-        if self.path == "/health":
-            return self._send(200, {"ok": True, "generationEnabled": probe()["generationEnabled"]})
-        return self._send(200, probe())
+        if self.path in ("/health", "/v1/capabilities"):
+            if self.path == "/health":
+                return self._send(200, {"ok": True, "generationEnabled": probe()["generationEnabled"]})
+            return self._send(200, probe())
+        if self.path.startswith("/v1/assets/"):
+            asset_id = self.path.rsplit("/", 1)[-1]
+            try:
+                uuid.UUID(asset_id)
+            except ValueError:
+                return self._send(404, {"error": "not_found"})
+            asset = (OUTPUT_DIR / (asset_id + ".mp4")).resolve()
+            if not _inside(asset, OUTPUT_DIR) or not asset.is_file():
+                return self._send(404, {"error": "asset_not_found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(asset.stat().st_size))
+            self.send_header("Content-Disposition", 'attachment; filename="framepilot-' + asset_id + '.mp4"')
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.end_headers()
+            with asset.open("rb") as stream:
+                shutil.copyfileobj(stream, self.wfile)
+            return
+        return self._send(404, {"error": "not_found"})
 
     def do_POST(self):
+        if not self._require_origin():
+            return
         if self.path != "/v1/generate":
             return self._send(404, {"error": "not_found"})
         if not self._authorized():
