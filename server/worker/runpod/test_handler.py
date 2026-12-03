@@ -22,9 +22,14 @@ class RequestValidationTests(unittest.TestCase):
                 worker.validate_input({"prompt": prompt})
 
     def test_rejects_duration_outside_model_window_and_bool(self):
-        for seconds in (0, 6, True, -1):
+        for seconds in (0, 6, True, -1, 1.5, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 worker.validate_input({"prompt": "valid", "seconds": seconds})
+
+    def test_rejects_unsafe_request_id(self):
+        for request_id in ("../escape", "contains spaces", "x" * 129, 123):
+            with self.assertRaisesRegex(ValueError, "request_id"):
+                worker.validate_input({"prompt": "valid", "requestId": request_id})
 
     def test_rejects_unknown_aspect_ratio(self):
         with self.assertRaisesRegex(ValueError, "unsupported_aspect_ratio"):
