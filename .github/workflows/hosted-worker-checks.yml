@@ -5,6 +5,9 @@ on:
     paths:
       - "server/worker/runpod/**"
       - "server/src/providers/**"
+      - "server/src/reconciler.js"
+      - "server/src/reconciler.test.js"
+      - "server/package.json"
       - ".github/workflows/hosted-worker-checks.yml"
   pull_request:
     paths:
@@ -28,4 +31,4 @@ jobs:
       - name: Validate example request
         run: python server/worker/runpod/handler.py --validate-example
       - name: Run backend provider tests
-        run: node --test server/src/providers/runpod.test.js
+        run: node --test server/src/providers/runpod.test.js server/src/reconciler.test.js
