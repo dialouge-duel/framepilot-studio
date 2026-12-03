@@ -136,3 +136,17 @@ begin
  return true;
 end;
 $$;
+
+
+-- Hosted generation lifecycle fields. Apply this migration before enabling AI_PROVIDER_MODE.
+alter table generation_jobs add column if not exists prompt text;
+alter table generation_jobs add column if not exists requested_seconds integer;
+alter table generation_jobs add column if not exists aspect_ratio text;
+alter table generation_jobs add column if not exists provider_status text;
+alter table generation_jobs add column if not exists output_storage_key text;
+alter table generation_jobs add column if not exists output_duration_seconds numeric(8,3);
+alter table generation_jobs add column if not exists download_url text;
+alter table generation_jobs add column if not exists download_url_expires_at timestamptz;
+alter table generation_jobs add column if not exists error_code text;
+alter table generation_jobs add column if not exists updated_at timestamptz not null default now();
+create unique index if not exists generation_jobs_provider_job_id_idx on generation_jobs(provider,provider_job_id) where provider_job_id is not null;
