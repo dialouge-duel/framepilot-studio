@@ -79,10 +79,11 @@ create table if not exists generation_jobs (
  quote_credits integer not null check(quote_credits >= 0),
  reserved_credits integer not null check(reserved_credits >= 0),
  status text not null check(status in ('quoted','queued','running','succeeded','failed','cancelled','reconciling')),
- idempotency_key text not null unique,
+ idempotency_key text not null,
  provider_job_id text,
  created_at timestamptz not null default now(),
- completed_at timestamptz
+ completed_at timestamptz,
+ unique(user_id,idempotency_key)
 );
 
 
@@ -150,3 +151,8 @@ alter table generation_jobs add column if not exists download_url_expires_at tim
 alter table generation_jobs add column if not exists error_code text;
 alter table generation_jobs add column if not exists updated_at timestamptz not null default now();
 create unique index if not exists generation_jobs_provider_job_id_idx on generation_jobs(provider,provider_job_id) where provider_job_id is not null;
+
+-- Prevent cross-account idempotency-key collisions; keys are scoped to their owner.
+-- For databases created with the earlier schema, remove its global unique constraint.
+alter table generation_jobs drop constraint if exists generation_jobs_idempotency_key_key;
+create unique index if not exists generation_jobs_user_idempotency_idx on generation_jobs(user_id,idempotency_key);
