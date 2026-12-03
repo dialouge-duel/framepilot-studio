@@ -1,0 +1,24 @@
+name: Hosted worker validation
+
+on:
+  push:
+    paths:
+      - "server/worker/runpod/**"
+      - ".github/workflows/hosted-worker-checks.yml"
+  pull_request:
+    paths:
+      - "server/worker/runpod/**"
+      - ".github/workflows/hosted-worker-checks.yml"
+
+jobs:
+  request-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run hardware-free hosted worker tests
+        run: python -m unittest discover -s server/worker/runpod -p "test_*.py" -v
+      - name: Validate example request
+        run: python server/worker/runpod/handler.py --validate-example
