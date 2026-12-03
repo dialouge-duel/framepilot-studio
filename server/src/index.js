@@ -154,8 +154,8 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
    const out=result.output, actual=Number(out.durationSeconds), charged=Math.ceil(actual);
    if(!Number.isFinite(actual)||actual<=0||actual>current.requested_seconds+0.15||charged>current.reserved_credits||!out.storage?.key||!out.downloadUrl)throw new Error('provider_output_validation_failed');
    const refund=current.reserved_credits-charged;
-   if(refund>0)await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'release',refund,-refund,'generation_job',job.id,'job-settle:'+job.id,'Refund unused reserved credits']);
-   else await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'consume',0,-charged,'generation_job',job.id,'job-settle:'+job.id,'Settle generated video credits']);
+   await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'consume',0,-charged,'generation_job',job.id,'job-consume:'+job.id,'Settle generated video credits']);
+   if(refund>0)await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'release',refund,-refund,'generation_job',job.id,'job-release-unused:'+job.id,'Refund unused reserved credits']);
    await c.query("update generation_jobs set status='succeeded',provider_status='COMPLETED',output_storage_key=$1,output_duration_seconds=$2,download_url=$3,download_url_expires_at=now()+($4::int * interval '1 second'),reserved_credits=0,completed_at=now(),updated_at=now() where id=$5",[out.storage.key,actual,out.downloadUrl,Number(out.downloadUrlExpiresInSeconds||3600),job.id]);
   }
   await c.query('commit');
