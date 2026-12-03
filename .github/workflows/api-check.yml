@@ -23,4 +23,5 @@ jobs:
       - run: npm install --ignore-scripts
       - run: node --check src/index.js
       - run: python3 -m py_compile worker/worker.py
+      - run: python3 -m unittest discover -s worker -p 'test_*.py' -v
       - run: npm test
