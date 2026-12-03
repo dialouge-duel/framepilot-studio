@@ -65,5 +65,95 @@ class WorkerSafetyTests(unittest.TestCase):
             worker.probe = old_probe
 
 
+class WorkerHttpIntegrationTests(unittest.TestCase):
+    """Exercise the real HTTP handler without model weights or a GPU."""
+
+    @classmethod
+    def setUpClass(cls):
+        from http.server import ThreadingHTTPServer
+        import threading
+        cls._server = ThreadingHTTPServer(("127.0.0.1", 0), worker.Handler)
+        cls._thread = threading.Thread(target=cls._server.serve_forever, daemon=True)
+        cls._thread.start()
+        cls.base = "http://127.0.0.1:%s" % cls._server.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._server.shutdown()
+        cls._server.server_close()
+        cls._thread.join(timeout=2)
+
+    def setUp(self):
+        import tempfile
+        self._old_token = worker.TOKEN
+        self._old_output = worker.OUTPUT_DIR
+        self._tmp = tempfile.TemporaryDirectory()
+        worker.TOKEN = "test-secret"
+        worker.OUTPUT_DIR = Path(self._tmp.name).resolve()
+
+    def tearDown(self):
+        worker.TOKEN = self._old_token
+        worker.OUTPUT_DIR = self._old_output
+        self._tmp.cleanup()
+
+    def request(self, method, path, origin="https://dialouge-duel.github.io", token="test-secret", body=None):
+        from http.client import HTTPConnection
+        from urllib.parse import urlsplit
+        target = urlsplit(self.base)
+        conn = HTTPConnection(target.hostname, target.port, timeout=3)
+        headers = {"Origin": origin}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, body=body, headers=headers)
+        response = conn.getresponse()
+        payload = response.read()
+        result_headers = dict(response.getheaders())
+        conn.close()
+        return response.status, result_headers, payload
+
+    def test_capabilities_requires_token_and_returns_cors_for_allowed_site(self):
+        status, _, _ = self.request("GET", "/v1/capabilities", token="")
+        self.assertEqual(status, 401)
+        status, headers, payload = self.request("GET", "/v1/capabilities")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), "https://dialouge-duel.github.io")
+        self.assertIn(b"readyForVideoInference", payload)
+
+    def test_disallowed_origin_is_rejected_before_auth(self):
+        status, _, payload = self.request("GET", "/v1/capabilities", origin="https://attacker.example", token="")
+        self.assertEqual(status, 403)
+        self.assertIn(b"origin_not_allowed", payload)
+
+    def test_preflight_allows_authorized_browser_headers_only_for_allowlisted_origin(self):
+        status, headers, _ = self.request("OPTIONS", "/v1/generate")
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS")
+        status, _, _ = self.request("OPTIONS", "/v1/generate", origin="https://attacker.example")
+        self.assertEqual(status, 403)
+
+    def test_generated_asset_is_delivered_only_after_authentication(self):
+        import uuid
+        asset_id = str(uuid.uuid4())
+        asset = worker.OUTPUT_DIR / (asset_id + ".mp4")
+        asset.write_bytes(b"test-mp4")
+        status, _, _ = self.request("GET", "/v1/assets/" + asset_id, token="")
+        self.assertEqual(status, 401)
+        status, headers, payload = self.request("GET", "/v1/assets/" + asset_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Content-Type"), "video/mp4")
+        self.assertEqual(payload, b"test-mp4")
+
+    def test_asset_endpoint_rejects_non_uuid_and_missing_assets(self):
+        status, _, payload = self.request("GET", "/v1/assets/not-a-uuid")
+        self.assertEqual(status, 404)
+        self.assertIn(b"not_found", payload)
+        import uuid
+        status, _, payload = self.request("GET", "/v1/assets/" + str(uuid.uuid4()))
+        self.assertEqual(status, 404)
+        self.assertIn(b"asset_not_found", payload)
+
+
 if __name__ == "__main__":
     unittest.main()
