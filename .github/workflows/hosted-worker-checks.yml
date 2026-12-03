@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "server/worker/runpod/**"
+      - "server/src/providers/**"
       - ".github/workflows/hosted-worker-checks.yml"
   pull_request:
     paths:
