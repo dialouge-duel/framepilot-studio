@@ -23,8 +23,8 @@ def validate_input(value: dict) -> dict:
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 12000:
         raise ValueError("prompt_must_be_1_to_12000_characters")
     seconds = value.get("seconds", 5)
-    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 5:
-        raise ValueError("seconds_must_be_between_1_and_5")
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 5:
+        raise ValueError("seconds_must_be_an_integer_between_1_and_5")
     aspect = value.get("aspectRatio", "9:16")
     if aspect not in ("9:16", "16:9", "1:1"):
         raise ValueError("unsupported_aspect_ratio")
@@ -32,8 +32,17 @@ def validate_input(value: dict) -> dict:
         "prompt": prompt.strip(),
         "seconds": float(seconds),
         "aspectRatio": aspect,
-        "requestId": str(value.get("requestId") or uuid.uuid4())[:128],
+        "requestId": safe_request_id(value.get("requestId")),
     }
+
+
+def safe_request_id(value: object) -> str:
+    """Accept only bounded opaque IDs; never pass caller-controlled paths or whitespace."""
+    if value is None or value == "":
+        return str(uuid.uuid4())
+    if not isinstance(value, str) or len(value) > 128 or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        raise ValueError("request_id_must_be_1_to_128_safe_characters")
+    return value
 
 
 def required_env(name: str) -> str:
