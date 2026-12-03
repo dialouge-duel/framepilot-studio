@@ -1,26 +1,45 @@
-# FramePilot Local Engine Worker (Preflight)
+# FramePilot Local Engine Worker
 
-This is a **local-only hardware and runtime diagnostic**, not a video generator.
+This is FramePilot's local inference worker. It owns the job boundary and invokes the official Wan 2.2 TI2V-5B inference entrypoint as a local process. It does not call a hosted generation API.
 
-## Run
-- Python 3.10+; standard library only.
-- Set `FRAMEPILOT_WORKER_TOKEN` to a long random secret.
-- Optional: set `FRAMEPILOT_WORKER_PORT` (default 8790).
-- Optional: set `FRAMEPILOT_MODEL_PATH` to an already-downloaded, legally usable model checkpoint file.
-- Run `python worker.py`.
+## Safe default
 
-The service binds only to `127.0.0.1`; it is not exposed to the public internet. Requests require:
-`Authorization: Bearer <your token>`
+Generation is **off** unless \`FRAMEPILOT_ENABLE_GENERATION=true\` is explicitly set. The worker binds only to \`127.0.0.1\`, requires a bearer token, never downloads weights, and never installs Python packages automatically.
 
-## Endpoints
-- `GET /health` — local process health.
-- `GET /v1/capabilities` — Python, CPU/RAM, NVIDIA GPU/VRAM, optional PyTorch/CUDA, and checkpoint presence.
-- `POST /*` — deliberately returns `503 generation_disabled`.
+## Runtime requirements
 
-## Safety and limitations
-- No external API calls, telemetry, downloads, model installation or generation.
-- PyTorch is optional and is never installed automatically.
-- The initial Wan 2.2 TI2V-5B evaluation target is expected to need a GPU with around 24 GB VRAM. The readiness flag is only a coarse preflight, not a compatibility guarantee.
-- A model checkpoint must be obtained separately after its exact license and usage terms are reviewed.
-- This agent is not connected to the hosted FramePilot website yet. A browser website cannot silently start a process on a user's computer; a deliberate desktop/local-worker installation and secure pairing flow is required.
-- Generation remains disabled until an actual model adapter, job lifecycle, asset handling and end-to-end tests are implemented.
+- Linux with NVIDIA CUDA GPU, at least 24 GB VRAM for the upstream single-GPU recipe
+- Python 3.10+ and the official Wan 2.2 repository with its dependencies installed
+- Wan-AI/Wan2.2-TI2V-5B checkpoint directory already present
+- \`ffmpeg\` and \`ffprobe\`
+- The exact upstream model/code licenses must be reviewed before commercial use
+
+Official upstream inference uses \`generate.py --task ti2v-5B\`, \`--ckpt_dir\`, \`--prompt\`, optional \`--image\`, \`--frame_num\`, and \`--save_file\`. The upstream single-GPU recipe uses model offload, dtype conversion and CPU T5 to reduce VRAM. See https://github.com/Wan-Video/Wan2.2 and https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B.
+
+## Configure and start
+
+Set these environment variables in the local shell/service:
+
+- \`FRAMEPILOT_WORKER_TOKEN\`: long random secret (required)
+- \`FRAMEPILOT_WAN_REPO\`: path to the official Wan2.2 repository clone
+- \`FRAMEPILOT_MODEL_PATH\`: path to the already-present TI2V-5B checkpoint directory
+- \`FRAMEPILOT_ENABLE_GENERATION=true\`: explicit local opt-in after reviewing hardware, model license and runtime setup
+- Optional: \`FRAMEPILOT_INPUT_DIR\` (default \`./inputs\`), \`FRAMEPILOT_OUTPUT_DIR\` (default \`./outputs\`), \`FRAMEPILOT_WAN_SIZE\` (default \`704*1280\`), \`FRAMEPILOT_GENERATION_TIMEOUT\` (default 1800 seconds), \`FRAMEPILOT_WORKER_PORT\` (default 8790)
+
+Start with \`python worker.py\`.
+
+## API
+
+Every request needs \`Authorization: Bearer <FRAMEPILOT_WORKER_TOKEN>\`.
+
+- \`GET /health\`
+- \`GET /v1/capabilities\`
+- \`POST /v1/generate\` with JSON \`{"prompt":"...","seconds":5,"imagePath":"/absolute/path/inside/input-dir/reference.png"}\`
+
+The initial model produces a native 121-frame (five-second at 24 fps) clip. The worker trims to a requested final duration from 1 to 5 seconds and probes the encoded result before returning success. Thus 1 credit/second is applied to the final output duration, not the raw model window. Image inputs must already exist inside the configured input directory.
+
+The worker runs one generation at a time and rejects concurrent work with \`409 worker_busy\`. It uses argument arrays (never a shell), bounded request bodies, bounded runtime, path confinement for reference images, and deletes partial outputs on failure.
+
+## Important current boundary
+
+This worker is not connected to the public FramePilot website or backend yet. A browser cannot silently launch a local process; a deliberate desktop/local-worker pairing flow is needed. The public site must not claim generation is available until that pairing, job persistence, asset transfer, failure reconciliation and real-device end-to-end tests are complete. No billing or credit wallet is connected here.
