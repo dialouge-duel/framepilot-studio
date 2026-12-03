@@ -16,6 +16,10 @@ Generation is **off** unless \`FRAMEPILOT_ENABLE_GENERATION=true\` is explicitly
 
 Official upstream inference uses \`generate.py --task ti2v-5B\`, \`--ckpt_dir\`, \`--prompt\`, optional \`--image\`, \`--frame_num\`, and \`--save_file\`. The upstream single-GPU recipe uses model offload, dtype conversion and CPU T5 to reduce VRAM. See https://github.com/Wan-Video/Wan2.2 and https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B.
 
+## Check a computer before setup
+
+Run `python diagnose.py` from this folder. This read-only check reports Python, NVIDIA GPU/VRAM, CUDA-enabled PyTorch, checkpoint path, Wan runtime entrypoint, FFmpeg and FFprobe status. It does not install packages, download model weights, enable generation or change system settings. Exit code `0` means the runtime prerequisites pass; exit code `2` means one or more checks still need attention.
+
 ## Configure and start
 
 Set these environment variables in the local shell/service:
