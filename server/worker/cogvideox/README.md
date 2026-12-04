@@ -44,6 +44,10 @@ Do not put secrets in the browser or repository. Use private object storage and 
 
 The worker generates the tested 49-frame sequence and trims it to 1–5 seconds. It validates the MP4 using ffprobe, uploads to the private S3-compatible bucket and returns the measured duration plus a short-lived signed URL. No audio is generated.
 
+## Commercial licence review — unresolved blocker
+
+Do not use this checkpoint in a paid or public commercial service yet. The Hugging Face model-card metadata has described the checkpoint as Apache-2.0, but the repository's published LICENSE file contains a separate CogVideoX licence with additional commercial-use registration and service-scale conditions. These signals conflict. The exact checkpoint revision, licence text and any required registration must be reviewed and resolved in writing before commercial deployment. Do not treat the model-card badge alone as commercial clearance. Keep this worker experimental and unavailable in the production model registry until that review is complete.
+
 ## Not production-ready
 
 The CogVideoX output is not yet connected to FramePilot's API. The current API accepts 9:16, 16:9 and 1:1, whereas this experimental worker intentionally only supports the tested 3:2 format. The model has not passed portrait tests, load/concurrency tests, character consistency tests, security review, measured cost benchmarking or a full API-to-browser test. Keep `AI_PROVIDER_MODE=disabled` and billing disabled. Do not deploy paid compute without explicit approval.
