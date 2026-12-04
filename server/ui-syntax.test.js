@@ -16,8 +16,12 @@ test('studio page contains one syntactically valid application script', () => {
 
 test('studio navigation targets existing workspace panels', () => {
   const tabs = [...html.matchAll(/class="tab(?: active)?" data-tab="([^"]+)"/g)].map(x => x[1]);
-  assert.deepEqual(tabs, ['script', 'storyboard', 'director', 'create', 'editor', 'billing', 'character']);
-  for (const id of tabs) assert.match(html, new RegExp('id="' + id + '" class="tabbody'));
+  assert.deepEqual(tabs, ['script', 'storyboard', 'create', 'editor']);
+  for (const id of ['script', 'storyboard', 'create', 'editor', 'director', 'billing', 'character']) {
+    assert.match(html, new RegExp('id="' + id + '" class="tabbody'));
+  }
+  assert.match(html, /More tools · Direction, style guide and plans/);
+  assert.match(html, /workflow-step/);
 });
 
 test('brand asset, PWA manifest and service-worker cache are connected', () => {
