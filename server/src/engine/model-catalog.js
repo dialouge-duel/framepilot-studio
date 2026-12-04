@@ -14,6 +14,8 @@ const MODELS = Object.freeze({
       testedFrames: 49,
       testedFps: 8,
       testedResolution: '720x480',
+      aspectRatios: Object.freeze(['3:2']),
+      maxSeconds: 5,
       testedSteps: 30,
       audio: false,
       portraitValidated: false,
@@ -49,4 +51,32 @@ function isModelAvailable(id) {
   return Boolean(model && model.availability === 'connected' && model.status === 'production');
 }
 
-module.exports = { MODELS, getModel, listModels, isModelAvailable };
+function validateGenerationRequest(modelId, request) {
+  const model = getModel(modelId);
+  if (!model) return { valid: false, reason: 'unknown_model' };
+  if (!isModelAvailable(modelId)) return { valid: false, reason: 'model_unavailable' };
+  const caps = model.capabilities;
+  if (!Number.isInteger(request?.seconds) || request.seconds < 1 ||
+      (caps.maxSeconds && request.seconds > caps.maxSeconds)) {
+    return { valid: false, reason: 'unsupported_duration' };
+  }
+  if (!Array.isArray(caps.aspectRatios) || !caps.aspectRatios.includes(request.aspectRatio)) {
+    return { valid: false, reason: 'unsupported_aspect_ratio' };
+  }
+  return { valid: true, model };
+}
+
+function validateGenerationOutput(output, requestedSeconds) {
+  let url;
+  try { url = new URL(output?.downloadUrl); } catch { return false; }
+  const duration = Number(output?.durationSeconds);
+  const expires = Number(output?.downloadUrlExpiresInSeconds);
+  return url.protocol === 'https:' &&
+    typeof output?.storage?.bucket === 'string' && output.storage.bucket.trim().length > 0 &&
+    typeof output?.storage?.key === 'string' &&
+    output.storage.key.startsWith('framepilot/outputs/') &&
+    Number.isFinite(duration) && duration > 0 && duration <= requestedSeconds + 0.15 &&
+    Number.isFinite(expires) && expires > 0 && expires <= 86400;
+}
+
+module.exports = { MODELS, getModel, listModels, isModelAvailable, validateGenerationRequest, validateGenerationOutput };
