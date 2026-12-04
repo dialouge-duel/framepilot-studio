@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const crypto = require('node:crypto');
 const { createRunpodClient } = require('./providers/runpod');
+const { listModels } = require('./engine/model-catalog');
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -24,6 +25,9 @@ app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://localhost:5500').spli
 app.use('/api/webhooks/razorpay', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+
+// Public, read-only model catalogue. It never exposes credentials or enables a provider.
+app.get('/api/models', (req,res)=>res.json({models:listModels(),generationEnabled:aiEnabled}));
 
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 const ready = (req,res,next) => { if (!pool) return res.status(503).json({ error: 'database_not_configured', message: 'Set DATABASE_URL on the server to enable accounts and wallets.' }); next(); };
