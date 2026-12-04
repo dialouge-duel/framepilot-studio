@@ -1,6 +1,8 @@
 # FramePilot Studio
 
-**Public free beta prototype v0.3** — a browser-based short-form video planning and local editing workspace.
+**From first thought to final frame.**
+
+**Public free beta prototype v0.4** — a browser-based short-form video planning and local editing workspace.
 
 Live beta: https://dialouge-duel.github.io/framepilot-studio/
 
@@ -9,6 +11,7 @@ Live beta: https://dialouge-duel.github.io/framepilot-studio/
 - Editable dialogue, storyboard directions and scene production methods.
 - Character/brand continuity notes.
 - Scene-level prompt preparation, local worker pairing UI, and scene-level generation requests to a user's own compatible local Wan 2.2 worker. Actual inference is not yet verified on a production machine; the worker requires Linux, a compatible NVIDIA GPU (24 GB VRAM readiness threshold), model weights and upstream dependencies.
+- Refreshed responsive studio interface, custom FramePilot aperture/play brand mark, clearer four-stage workflow cues and mobile-friendly navigation.
 - Browser-local project saving and production-pack download.
 - Local Editor: upload scene images/videos, optional audio, burn dialogue captions, assemble a vertical 9:16 WebM using browser MediaRecorder.
 - Plans & Credits preview showing the approved proposed model: 50 one-time welcome credits, hybrid monthly/yearly subscriptions plus top-ups, Creator ₹399/month. This is informational only; no credits are issued and no checkout is enabled.
