@@ -58,7 +58,17 @@ function createRunpodClient(config = {}) {
       const status = String(data.status || '').toUpperCase();
       if (status === 'COMPLETED') {
         const output = data.output;
-        if (!output || output.status !== 'succeeded' || !output.downloadUrl || !output.storage || !output.storage.key) {
+        const downloadUrl = typeof output?.downloadUrl === 'string' ? new URL(output.downloadUrl) : null;
+        const duration = Number(output?.durationSeconds);
+        const bucket = output?.storage?.bucket;
+        const key = output?.storage?.key;
+        if (
+          !output || output.status !== 'succeeded' ||
+          !downloadUrl || downloadUrl.protocol !== 'https:' ||
+          typeof bucket !== 'string' || !bucket.trim() ||
+          typeof key !== 'string' || !key.startsWith('framepilot/outputs/') ||
+          !Number.isFinite(duration) || duration <= 0 || duration > 5.15
+        ) {
           throw new Error('runpod_completed_without_valid_output');
         }
         return { status: 'succeeded', output };
