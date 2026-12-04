@@ -51,7 +51,7 @@ test('status returns validated successful output only', async () => {
   await assert.rejects(() => invalid.getStatus('job_123'), /without_valid_output/);
 });
 
-test('status maps terminal failure and rejects invalid job identifiers', async () => {
+test('status rejects insecure or out-of-scope output locations and invalid durations', async () => {\n  const base = { status: 'succeeded', durationSeconds: 4.8, downloadUrl: 'https://storage.example/signed', storage: { bucket: 'private', key: 'framepilot/outputs/a.mp4' } };\n  for (const output of [\n    { ...base, downloadUrl: 'http://storage.example/file' },\n    { ...base, storage: { ...base.storage, key: '../private.mp4' } },\n    { ...base, durationSeconds: 0 },\n    { ...base, durationSeconds: 99 },\n    { ...base, storage: { key: 'framepilot/outputs/a.mp4' } },\n  ]) {\n    const client = createRunpodClient({ apiKey: 'test-key', endpointId: 'endpoint-1', fetchImpl: fakeFetch({ status: 'COMPLETED', output }) });\n    await assert.rejects(() => client.getStatus('job_123'), /without_valid_output/);\n  }\n});\n\ntest('status maps terminal failure and rejects invalid job identifiers', async () => {
   const client = createRunpodClient({
     apiKey: 'test-key', endpointId: 'endpoint-1',
     fetchImpl: fakeFetch({ status: 'FAILED', error: 'worker failed' }),
