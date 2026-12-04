@@ -6,6 +6,7 @@ its validation mode never downloads weights or starts a GPU.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -76,10 +77,8 @@ def generate_frames(request: dict):
     pipe.vae.enable_slicing()
     pipe.vae.enable_tiling()
     torch.cuda.empty_cache()
-    generator = torch.Generator(device="cuda").manual_seed(
-        int.from_bytes(uuid.UUID(request["requestId"]).bytes[:4], "big")
-        if re.fullmatch(r"[0-9a-fA-F-]{36}", request["requestId"]) else 42
-    )
+    seed = int.from_bytes(hashlib.sha256(request["requestId"].encode("utf-8")).digest()[:4], "big")
+    generator = torch.Generator(device="cuda").manual_seed(seed)
     with torch.inference_mode():
         result = pipe(
             prompt=request["prompt"],
