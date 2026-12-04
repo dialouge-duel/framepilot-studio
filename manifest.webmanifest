@@ -1,9 +1,9 @@
 {
   "name": "FramePilot Studio",
   "short_name": "FramePilot",
-  "description": "Cost-aware short-form video production planner",
+  "description": "From first thought to final frame — your creative video workspace",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b0e15",
-  "theme_color": "#10131d"
+  "background_color": "#080b12",
+  "theme_color": "#090d17"
 }
