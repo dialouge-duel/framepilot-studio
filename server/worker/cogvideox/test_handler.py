@@ -34,6 +34,20 @@ class RequestValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "request_id"):
                 worker.validate_input({"prompt": "valid", "requestId": value})
 
+    def test_video_metadata_must_match_tested_profile_and_requested_duration(self):
+        good = {"streams": [{"width": 720, "height": 480}], "format": {"duration": "4.875"}}
+        self.assertEqual(worker.validate_video_metadata(good, 5), 4.875)
+        invalid = [
+            {"streams": [{"width": 1280, "height": 720}], "format": {"duration": "4.0"}},
+            {"streams": [{"width": 720, "height": 480}], "format": {"duration": "0"}},
+            {"streams": [{"width": 720, "height": 480}], "format": {"duration": "6.0"}},
+            {"streams": [], "format": {"duration": "4.0"}},
+            {"streams": [{"width": 720, "height": 480}], "format": {"duration": "nan"}},
+        ]
+        for metadata in invalid:
+            with self.assertRaises(RuntimeError):
+                worker.validate_video_metadata(metadata, 5)
+
     def test_storage_endpoint_requires_https(self):
         self.assertEqual(worker.validate_s3_endpoint("https://storage.example/"), "https://storage.example")
         for endpoint in ("http://storage.example", "invalid", ""):
