@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
 test('studio page contains one syntactically valid application script', () => {
-  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 1, 'expected one inline application script');
   assert.doesNotThrow(() => new vm.Script(scripts[0][1], { filename: 'index.html:inline-script' }));
 });
@@ -21,10 +21,10 @@ test('studio navigation targets existing workspace panels', () => {
 });
 
 test('brand asset, PWA manifest and service-worker cache are connected', () => {
-  assert.match(html, /href="\\.\/brand-mark\\.svg"/);
+  assert.match(html, /href="\.\/brand-mark\.svg"/);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.name, 'FramePilot Studio');
-  assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /brand-mark\\.svg/);
+  assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /brand-mark\.svg/);
   assert.ok(fs.existsSync(path.join(root, 'brand-mark.svg')));
 });
 
