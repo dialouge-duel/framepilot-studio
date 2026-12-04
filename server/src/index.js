@@ -9,7 +9,7 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const crypto = require('node:crypto');
 const { createRunpodClient } = require('./providers/runpod');
-const { listModels } = require('./engine/model-catalog');
+const { listModels, validateGenerationOutput } = require('./engine/model-catalog');
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -128,12 +128,26 @@ app.post('/api/generation/jobs', ready, auth, asyncRoute(async(req,res)=>{
  finally{client.release();}
  try {
   const submitted=await provider.submit({prompt,seconds,aspectRatio,requestId:job.id});
-  await pool.query("update generation_jobs set provider_job_id=$1,provider_status=$2,updated_at=now() where id=$3",[submitted.providerJobId,submitted.providerStatus,job.id]);
+  try {
+   await pool.query("update generation_jobs set provider_job_id=$1,provider_status=$2,updated_at=now() where id=$3",
+    [submitted.providerJobId,submitted.providerStatus,job.id]);
+  } catch (persistError) {
+   // Keep the provider ID in a best-effort recovery write. Never release the
+   // reservation after a provider has acknowledged the request.
+   try {
+    await pool.query("update generation_jobs set provider_job_id=$1,provider_status=$2,status='reconciling',error_code='provider_ack_persistence_failed',updated_at=now() where id=$3",
+     [submitted.providerJobId,submitted.providerStatus,job.id]);
+   } catch (recoveryError) {
+    console.error('generation_provider_ack_recovery_failed', { jobId: job.id, message: recoveryError.message });
+   }
+   throw persistError;
+  }
   return res.status(202).json({job:{id:job.id,status:'queued',creditsReserved:credits}});
  } catch(e) {
   // A network error may happen after Runpod accepted the request. Keep the
   // reservation and mark for reconciliation rather than issuing a false refund.
-  await pool.query("update generation_jobs set status='reconciling',error_code='provider_submission_ambiguous',updated_at=now() where id=$1",[job.id]);
+  await pool.query("update generation_jobs set status='reconciling',error_code=$1,updated_at=now() where id=$2",
+   [e.message === 'runpod_not_configured' ? 'provider_not_configured_after_reservation' : 'provider_submission_ambiguous',job.id]);
   return res.status(202).json({job:{id:job.id,status:'reconciling',creditsReserved:credits},notice:'Submission is being reconciled; reserved credits have not been charged or released.'});
  }
 }));
@@ -149,7 +163,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
   await c.query('begin');
   const locked=await c.query('select * from generation_jobs where id=$1 and user_id=$2 for update',[job.id,req.user.sub]);
   const current=locked.rows[0];
-  if(['succeeded','failed','cancelled'].includes(current.status)){await c.query('commit');const terminal=await pool.query('select id,status,quote_credits,reserved_credits,output_duration_seconds,download_url,download_url_expires_at,error_code from generation_jobs where id=$1',[job.id]);return res.json({job:terminal.rows[0]});}
+  if(['succeeded','failed','cancelled'].includes(current.status)){await c.query('commit');const terminal=await pool.query("select id,status,quote_credits,reserved_credits,output_duration_seconds,case when download_url_expires_at > now() then download_url else null end as download_url,(download_url is not null and download_url_expires_at <= now()) as download_url_expired,download_url_expires_at,error_code from generation_jobs where id=$1",[job.id]);return res.json({job:terminal.rows[0]});}
   if(result.status==='running'||result.status==='queued'){
    await c.query('update generation_jobs set status=$1,provider_status=$2,updated_at=now() where id=$3',[result.status,result.status,job.id]);
   } else if(result.status==='failed'){
@@ -157,7 +171,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
    await c.query("update generation_jobs set status='failed',provider_status='FAILED',error_code='provider_generation_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);
   } else if(result.status==='succeeded'){
    const out=result.output, actual=Number(out.durationSeconds), charged=Math.ceil(actual);
-   if(!Number.isFinite(actual)||actual<=0||actual>current.requested_seconds+0.15||charged>current.reserved_credits||!out.storage?.key||!out.downloadUrl)throw new Error('provider_output_validation_failed');
+   if(!validateGenerationOutput(out,current.requested_seconds)||charged>current.reserved_credits)throw new Error('provider_output_validation_failed');
    const refund=current.reserved_credits-charged;
    await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'consume',0,-charged,'generation_job',job.id,'job-consume:'+job.id,'Settle generated video credits']);
    if(refund>0)await c.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[req.user.sub,'release',refund,-refund,'generation_job',job.id,'job-release-unused:'+job.id,'Refund unused reserved credits']);
@@ -165,7 +179,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
   }
   await c.query('commit');
  }catch(e){await c.query('rollback');if(e.message==='provider_output_validation_failed')return res.status(502).json({error:'provider_output_validation_failed'});throw e;}finally{c.release();}
- const updated=await pool.query('select id,status,quote_credits,reserved_credits,output_duration_seconds,download_url,download_url_expires_at,error_code from generation_jobs where id=$1',[job.id]);
+ const updated=await pool.query("select id,status,quote_credits,reserved_credits,output_duration_seconds,case when download_url_expires_at > now() then download_url else null end as download_url,(download_url is not null and download_url_expires_at <= now()) as download_url_expired,download_url_expires_at,error_code from generation_jobs where id=$1",[job.id]);
  res.json({job:updated.rows[0]});
 }));
 
