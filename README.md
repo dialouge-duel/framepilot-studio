@@ -2,7 +2,7 @@
 
 **From first thought to final frame.**
 
-**Public free beta prototype v0.4** — a browser-based short-form video planning and local editing workspace.
+**Public free beta prototype v0.5** — a browser-based short-form video planning, scene-media and local editing workspace.
 
 Live beta: https://dialouge-duel.github.io/framepilot-studio/
 
@@ -11,9 +11,11 @@ Live beta: https://dialouge-duel.github.io/framepilot-studio/
 - Editable dialogue, storyboard directions and scene production methods.
 - Character/brand continuity notes.
 - Scene-level prompt preparation, local worker pairing UI, and scene-level generation requests to a user's own compatible local Wan 2.2 worker. Actual inference is not yet verified on a production machine; the worker requires Linux, a compatible NVIDIA GPU (24 GB VRAM readiness threshold), model weights and upstream dependencies.
-- Refreshed responsive studio interface, custom FramePilot aperture/play brand mark, clearer four-stage workflow cues and mobile-friendly navigation.
+- Simplified four-step creator flow: Plan → Scenes → Media → Export. Direction, style guide and plan information are tucked into optional tools.
+- Scene media upload is the primary creation path; experimental local AI video worker pairing remains optional and is not a hosted generation feature.
+- Custom FramePilot aperture/play brand mark and responsive mobile layout.
 - Browser-local project saving and production-pack download.
-- Local Editor: upload scene images/videos, optional audio, burn dialogue captions, assemble a vertical 9:16 WebM using browser MediaRecorder.
+- Local Editor: restores saved scene media, supports scene durations, optional audio, dialogue captions, opening title and vertical 9:16 WebM export using browser MediaRecorder.
 - Plans & Credits preview showing the approved proposed model: 50 one-time welcome credits, hybrid monthly/yearly subscriptions plus top-ups, Creator ₹399/month. This is informational only; no credits are issued and no checkout is enabled.
 
 ## Honest limitations
