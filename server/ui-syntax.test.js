@@ -32,3 +32,13 @@ test('customer-facing copy does not claim hosted generation or payments are live
   assert.match(html, /Hosted AI generation and payments are not active yet/);
   assert.match(html, /No charges are made/);
 });
+
+
+test('editor waits for IndexedDB media restoration before validating export inputs', () => {
+  assert.match(html, /const assetsReady=Promise\.all\(state\.scenes\.map/);
+  assert.match(html, /exportButton\.disabled=true/);
+  const editorExport = html.indexOf("await assetsReady;");
+  const missingCheck = html.indexOf("const missing=files.map", editorExport);
+  assert.ok(editorExport >= 0 && missingCheck > editorExport,
+    'export must await restored media before deciding that scene assets are missing');
+});
