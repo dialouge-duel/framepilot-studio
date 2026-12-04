@@ -50,6 +50,8 @@ def _json(handler, status: int, payload: dict):
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Access-Control-Allow-Origin", APP_ORIGIN)
+    handler.send_header("Vary", "Origin")
     handler.end_headers()
     handler.wfile.write(body)
 
