@@ -38,7 +38,7 @@ test('status maps queue and running states', async () => {
 });
 
 test('status returns validated successful output only', async () => {
-  const output = { status: 'succeeded', downloadUrl: 'https://storage.example/signed', storage: { bucket: 'private', key: 'framepilot/a.mp4' } };
+  const output = { status: 'succeeded', durationSeconds: 4.8, downloadUrl: 'https://storage.example/signed', storage: { bucket: 'private', key: 'framepilot/outputs/a.mp4' } };
   const client = createRunpodClient({
     apiKey: 'test-key', endpointId: 'endpoint-1',
     fetchImpl: fakeFetch({ status: 'COMPLETED', output }),
