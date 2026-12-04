@@ -22,13 +22,14 @@ The core implements duration quoting and safe settlement math only. It does not 
 
 - The orchestration contract is owned by FramePilot.
 - Initial model execution target: self-hosted open-weight models on a compatible GPU, with no per-request vendor API.
-- Initial video-model candidate: Wan 2.2 TI2V-5B for text/image-to-video research and evaluation. Its upstream repository documents 720p/24fps capability and consumer-GPU usage around RTX 4090 class hardware. This is a development target, not an installed or production-ready dependency.
+- Experimental model tested on a free Kaggle T4: CogVideoX-2B through Diffusers (`zai-org/CogVideoX-2b`). The quality run used FP16, CPU offload, VAE slicing/tiling, 30 inference steps, 49 frames at 8fps and produced a recognisable but stylised landscape clip. It is not a hosted runtime; portrait output, audio, throughput under concurrent users and production reliability are not validated.
+- Separate hosted-worker package: Wan 2.2 TI2V-5B. Hardware-free validation passes, but no endpoint, weights or object-storage credentials exist. It must not be described as connected.
 - Image-model selection must pass license review, quality tests, reference consistency tests and measured inference requirements before inclusion.
 - A local worker can run without per-generation API tokens, but it still consumes electricity, GPU time, disk and bandwidth. A free public website cannot provide unlimited GPU inference without someone funding compute.
 
 ## Current status
 
-The orchestration core and unit-testable credit policy are implemented. There is no model runtime attached, no GPU worker deployed, no job queue/storage service deployed and no real image/video generation yet. AI generation remains disabled. Do not enable paid generation or advertise the engine as live until end-to-end GPU tests pass.
+The orchestration core, provider contract, model registry and unit-testable credit policy are implemented. CogVideoX-2B has been manually exercised in a temporary Kaggle T4 session, but no model runtime is attached to the API, no GPU worker is deployed, and no hosted queue/storage service is deployed. The Wan worker is packaged but unconfigured. AI generation remains disabled. Do not enable paid generation or advertise the engine as live until end-to-end GPU tests pass.
 
 ## Model acceptance tests
 
