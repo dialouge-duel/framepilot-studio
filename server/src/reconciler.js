@@ -3,6 +3,7 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const { createRunpodClient } = require('./providers/runpod');
+const { validateGenerationOutput } = require('./engine/model-catalog');
 
 function createReconciler({ pool, provider, logger = console, batchSize = 25 }) {
   if (!pool || !provider) throw new TypeError('pool_and_provider_required');
@@ -49,11 +50,8 @@ function createReconciler({ pool, provider, logger = console, batchSize = 25 }) 
         const output = status.output;
         const actual = Number(output.durationSeconds);
         const charged = Math.ceil(actual);
-        if (!Number.isFinite(actual) || actual <= 0 ||
-            actual > Number(current.requested_seconds) + 0.15 ||
-            charged > current.reserved_credits ||
-            !output.storage?.key || !output.downloadUrl ||
-            !Number.isFinite(Number(output.downloadUrlExpiresInSeconds))) {
+        if (!validateGenerationOutput(output, Number(current.requested_seconds)) ||
+            charged > current.reserved_credits) {
           await client.query(
             "update generation_jobs set status='reconciling',error_code='output_validation_requires_review',updated_at=now() where id=$1",
             [job.id],
