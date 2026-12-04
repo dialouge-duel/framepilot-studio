@@ -154,7 +154,7 @@ app.post('/api/generation/jobs', ready, auth, asyncRoute(async(req,res)=>{
  }
 }));
 app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
- const found=await pool.query('select id,user_id,status,quote_credits,reserved_credits,provider_job_id,provider_status,output_storage_key,output_duration_seconds,error_code from generation_jobs where id=$1 and user_id=$2',[req.params.id,req.user.sub]);
+ const found=await pool.query("select id,user_id,status,quote_credits,reserved_credits,provider_job_id,provider_status,output_storage_key,output_duration_seconds,case when download_url_expires_at > now() then download_url else null end as download_url,(download_url is not null and download_url_expires_at <= now()) as download_url_expired,download_url_expires_at,error_code from generation_jobs where id=$1 and user_id=$2",[req.params.id,req.user.sub]);
  if(!found.rowCount)return res.status(404).json({error:'job_not_found'});
  const job=found.rows[0];
  if(!aiEnabled || !job.provider_job_id || ['succeeded','failed','cancelled'].includes(job.status))return res.json({job});
@@ -170,7 +170,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
    await c.query('update generation_jobs set status=$1,provider_status=$2,updated_at=now() where id=$3',[result.status,result.status,job.id]);
   } else if(result.status==='failed'){
    await releaseReservation(c,req.user.sub,job.id,current.reserved_credits,'Generation failed; reserved credits refunded');
-   await c.query("update generation_jobs set status='failed',provider_status='FAILED',error_code='provider_generation_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);
+   await c.query("update generation_jobs set status='failed',provider_status='FAILED',reserved_credits=0,error_code='provider_generation_failed',completed_at=now(),updated_at=now() where id=$1",[job.id]);
   } else if(result.status==='succeeded'){
    const out=result.output, actual=Number(out.durationSeconds), charged=Math.ceil(actual);
    if(!validateGenerationOutput(out,current.requested_seconds)||charged>current.reserved_credits)throw new Error('provider_output_validation_failed');
@@ -185,7 +185,7 @@ app.get('/api/generation/jobs/:id', ready, auth, asyncRoute(async(req,res)=>{
  res.json({job:updated.rows[0]});
 }));
 
-app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'internal_error',requestId:crypto.randomUUID()});});
+app.use((err,req,res,next)=>{const requestId=crypto.randomUUID();console.error('framepilot_api_error',{requestId,method:req.method,path:req.path,error:err?.name||'Error',code:err?.code||'unknown'});res.status(500).json({error:'internal_error',requestId});});
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
  console.error('JWT_SECRET must be set to a random value of at least 32 characters.');
  process.exit(1);
