@@ -9,7 +9,7 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const crypto = require('node:crypto');
 const { createRunpodClient } = require('./providers/runpod');
-const { listModels, validateGenerationOutput } = require('./engine/model-catalog');
+const { listModels, isModelAvailable, validateGenerationOutput } = require('./engine/model-catalog');
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -96,6 +96,7 @@ app.post('/api/webhooks/razorpay', asyncRoute(async(req,res)=>{
 
 app.post('/api/generation/quote', ready, auth, (req,res)=>{
  if(!aiEnabled)return res.status(503).json({error:'generation_disabled',message:'No AI provider is connected. No credits will be deducted.'});
+ if(!isModelAvailable('wan2.2-ti2v-5b'))return res.status(503).json({error:'model_unavailable',message:'No production-verified video model is connected. No credits will be deducted.'});
  const input=z.object({prompt:z.string().trim().min(1).max(12000),seconds:z.number().int().min(1).max(5),aspectRatio:z.enum(['9:16','16:9','1:1']).default('9:16')}).safeParse(req.body);
  if(!input.success)return res.status(400).json({error:'invalid_input'});
  res.json({credits:input.data.seconds,seconds:input.data.seconds,model:'Wan2.2-TI2V-5B',notice:'Quote only; credits are reserved only when a job is submitted.'});
@@ -107,6 +108,7 @@ async function releaseReservation(client, userId, jobId, credits, description) {
 }
 app.post('/api/generation/jobs', ready, auth, asyncRoute(async(req,res)=>{
  if(!aiEnabled)return res.status(503).json({error:'generation_disabled',message:'Hosted generation is disabled. No credits will be deducted.'});
+ if(!isModelAvailable('wan2.2-ti2v-5b'))return res.status(503).json({error:'model_unavailable',message:'No production-verified video model is connected. No credits will be reserved.'});
  let provider;
  try { provider=runpod(); } catch { return res.status(503).json({error:'provider_not_configured'}); }
  const parsed=z.object({prompt:z.string().trim().min(1).max(12000),seconds:z.number().int().min(1).max(5),aspectRatio:z.enum(['9:16','16:9','1:1']).default('9:16'),idempotencyKey:z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/)}).safeParse(req.body);
