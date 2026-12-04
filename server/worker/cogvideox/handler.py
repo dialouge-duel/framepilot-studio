@@ -83,7 +83,7 @@ def generate_frames(request: dict):
         result = pipe(
             prompt=request["prompt"],
             num_videos_per_prompt=1,
-            num_inference_steps=int(os.environ.get("FRAMEPILOT_COGVIDEOX_STEPS", "30")),
+            num_inference_steps=30,
             num_frames=49,
             guidance_scale=6,
             generator=generator,
@@ -126,6 +126,21 @@ def upload_output(path: Path, request: dict, actual_seconds: float) -> dict:
     }
 
 
+def validate_video_metadata(metadata: dict, requested_seconds: int) -> float:
+    if not isinstance(metadata, dict) or not metadata.get("streams") or not metadata.get("format"):
+        raise RuntimeError("cogvideox_output_probe_failed")
+    stream = metadata["streams"][0]
+    try:
+        width = int(stream.get("width", 0))
+        height = int(stream.get("height", 0))
+        actual = float(metadata["format"]["duration"])
+    except (TypeError, ValueError, KeyError):
+        raise RuntimeError("cogvideox_output_probe_failed") from None
+    if width != 720 or height != 480 or not math.isfinite(actual) or actual <= 0 or actual > requested_seconds + 0.15:
+        raise RuntimeError("cogvideox_output_validation_failed")
+    return actual
+
+
 def run_generation(job_input: dict) -> dict:
     request = validate_input(job_input)
     ffmpeg = os.environ.get("FFMPEG_PATH", "ffmpeg")
@@ -155,13 +170,7 @@ def run_generation(job_input: dict) -> dict:
         )
         import json
         metadata = json.loads(probe.stdout)
-        if not metadata.get("streams") or not metadata.get("format"):
-            raise RuntimeError("cogvideox_output_probe_failed")
-        actual = float(metadata["format"]["duration"])
-        stream = metadata["streams"][0]
-        if (int(stream.get("width", 0)) != 720 or int(stream.get("height", 0)) != 480
-                or actual <= 0 or actual > request["seconds"] + 0.15):
-            raise RuntimeError("cogvideox_output_validation_failed")
+        actual = validate_video_metadata(metadata, request["seconds"])
         return upload_output(final_path, request, actual)
 
 
