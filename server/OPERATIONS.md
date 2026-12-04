@@ -23,7 +23,7 @@ npm install
 npm run reconcile
 ```
 
-It checks Runpod jobs that already have a provider job ID, updates queued/running state, settles credits only after validating completed output, and releases reserved credits after a confirmed provider failure. Provider/network errors are deferred for a later run. Invalid completed output stays in `reconciling` for operator review.
+It checks Runpod jobs that already have a provider job ID, updates queued/running state, settles credits only after validating completed output, and releases reserved credits after a confirmed provider failure. Provider/network errors are deferred for a later run. Invalid completed output stays in `reconciling` for operator review. Reconciliation uses the same output validator as the synchronous API settlement path.
 
 Do not run the reconciler with `AI_PROVIDER_MODE=enabled` until database migrations and provider secrets are verified. The reconciler is a one-shot process; use the host's scheduler rather than relying on an in-process timer.
 
@@ -33,7 +33,7 @@ A network timeout after a Runpod `/run` request may occur after Runpod accepted 
 
 ## Customer delivery
 
-The current API stores a provider-signed download URL with an expiry. Before production, replace direct URL exposure with an authenticated download endpoint that checks job ownership and mints a fresh short-lived URL from the private object store. Also add lifecycle cleanup, retention policy, malware/content checks, and audit logging.
+The API validates completed outputs at both the provider adapter and settlement boundaries: HTTPS delivery URL, non-empty bucket, `framepilot/outputs/` object prefix, bounded duration, and a short-lived URL expiry (maximum 24 hours). Job status responses suppress expired URLs and report `download_url_expired`; they do not silently return a stale link. Before production, implement an authenticated download endpoint that checks job ownership and mints a fresh short-lived URL from the private object store. Also add lifecycle cleanup, retention policy, malware/content checks, and audit logging.
 
 ## Launch gates
 
