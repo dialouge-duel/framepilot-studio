@@ -7,8 +7,8 @@ This service is a **non-live backend scaffold**. It is not currently deployed.
 - `AI_PROVIDER_MODE=disabled`
 - Checkout endpoints return unavailable while billing is disabled.
 - No payment credentials or AI provider credentials are included.
-- Account registration creates a zero-credit wallet. The 50-credit welcome grant is withheld until email verification is implemented. Do not change this by trusting a client-side flag.
-- The checkout/webhook/generation settlement paths are intentionally incomplete and return disabled/not-implemented responses. Do not enable billing in production.
+- Account registration currently grants 50 credits immediately in the database transaction. Email verification, anti-abuse controls and rate-limited signup protections are not implemented; this grant must not be treated as production-safe or exposed to public users until those controls are added.
+- Billing remains disabled; checkout and webhook processing are not implemented. Hosted generation remains disabled by default and no production provider has been verified. Do not enable either mode in production.
 
 ## Local setup
 1. Install Node.js 20+ and PostgreSQL.
