@@ -58,9 +58,9 @@ app.post('/api/auth/register', ready, asyncRoute(async (req,res) => {
   await client.query('begin');
   const user=await client.query('insert into users(email,password_hash) values($1,$2) returning id,email,email_verified_at,created_at',[email,hash]);
   await client.query('insert into wallets(user_id,available,reserved) values($1,0,0)',[user.rows[0].id]);
+  await client.query('select framepilot_apply_credit_entry($1,$2,$3,$4,$5,$6,$7,$8)',[user.rows[0].id,'welcome_grant',50,0,'signup',user.rows[0].id,'welcome-50:'+user.rows[0].id,'50 welcome credits for new account']);
   await client.query('commit');
-  // Welcome credits are intentionally withheld until email verification exists.
-  res.status(201).json({user:user.rows[0],token:signToken(user.rows[0]),wallet:{available:0,reserved:0},notice:'Account created. Email verification and welcome-credit activation are not enabled in this beta.'});
+  res.status(201).json({user:user.rows[0],token:signToken(user.rows[0]),wallet:{available:50,reserved:0},welcomeGrant:{credits:50,status:'granted'},videoLimitSeconds:30});
  } catch(e) { await client.query('rollback'); if(e.code==='23505')return res.status(409).json({error:'email_already_registered'}); throw e; }
  finally { client.release(); }
 }));
@@ -76,7 +76,7 @@ app.post('/api/auth/login', ready, asyncRoute(async(req,res)=>{
 app.get('/api/wallet', ready, auth, asyncRoute(async(req,res)=>{
  const q=await pool.query('select available,reserved,updated_at from wallets where user_id=$1',[req.user.sub]);
  if(!q.rowCount)return res.status(404).json({error:'wallet_not_found'});
- res.json({wallet:q.rows[0],welcomeGrant:{credits:50,status:'withheld_until_email_verification'}});
+ res.json({wallet:q.rows[0],welcomeGrant:{credits:50,status:'one_time_signup_grant'},videoLimitSeconds:30,creditPolicy:'1 credit per generated video second'});
 }));
 
 app.post('/api/billing/checkout', ready, auth, asyncRoute(async(req,res)=>{
