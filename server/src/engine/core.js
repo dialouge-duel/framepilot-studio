@@ -2,9 +2,11 @@
 
 const JOB_STATES = Object.freeze(['queued','running','succeeded','failed','cancelled']);
 const TERMINAL = new Set(['succeeded','failed','cancelled']);
+const WELCOME_CREDITS = 50;
+const MAX_VIDEO_SECONDS = 30;
 
 function creditsForVideo(seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) throw new RangeError('Video duration must be between 0 and 3600 seconds.');
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_VIDEO_SECONDS) throw new RangeError('A generated video must be between 1 and 30 seconds.');
   return Math.ceil(seconds);
 }
 function createGenerationPlan(input) {
@@ -37,4 +39,4 @@ function createRuntimeContract(runtime) {
   if(!runtime||typeof runtime.generateImage!=='function'||typeof runtime.generateVideo!=='function')throw new TypeError('A FramePilot model runtime must implement generateImage and generateVideo.');
   return Object.freeze({generateImage:(request,signal)=>runtime.generateImage(request,signal),generateVideo:(request,signal)=>runtime.generateVideo(request,signal),capabilities:typeof runtime.capabilities==='function'?runtime.capabilities():{}});
 }
-module.exports={JOB_STATES,TERMINAL,creditsForVideo,createGenerationPlan,transitionJob,settleCredits,createRuntimeContract};
+module.exports={JOB_STATES,TERMINAL,WELCOME_CREDITS,MAX_VIDEO_SECONDS,creditsForVideo,createGenerationPlan,transitionJob,settleCredits,createRuntimeContract};
