@@ -33,7 +33,7 @@ jobs:
           python-version: '3.12'
       - name: Install browser QA dependencies
         run: |
-          python -m pip install playwright==1.56.1
+          python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
           if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
             sudo apt-get update && sudo apt-get install -y ffmpeg
