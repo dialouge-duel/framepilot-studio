@@ -23,3 +23,91 @@ jobs:
         with:
           node-version: '20'
       - run: node --test tests/local-editor.test.cjs
+  chromium-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser QA dependencies
+        run: |
+          python -m pip install playwright==1.56.1
+          python -m playwright install --with-deps chromium
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+      - name: Export and verify a real local 15-second WebM
+        run: |
+          python - <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from io import BytesIO
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          import json, math, struct, subprocess, threading, wave, zlib
+          
+          def png(color, width=360, height=640):
+              def chunk(name, data):
+                  return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name+data)&0xffffffff)
+              scanlines = (b'\x00' + bytes(color)*width)*height
+              return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB',width,height,8,2,0,0,0)) + chunk(b'IDAT',zlib.compress(scanlines)) + chunk(b'IEND',b'')
+          
+          root=Path.cwd()
+          server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          try:
+              with sync_playwright() as p:
+                  browser=p.chromium.launch(headless=True,args=['--autoplay-policy=no-user-gesture-required'])
+                  ctx=browser.new_context(accept_downloads=True,service_workers='block',viewport={'width':390,'height':844})
+                  ctx.route('**/*',lambda route: route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+                  page=ctx.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda error:errors.append(str(error)))
+                  page.goto(origin+'/',wait_until='domcontentloaded')
+                  page.locator('#idea').fill('Test product workflow: three distinct scene cards')
+                  page.locator('#duration').select_option('15')
+                  page.locator('details').first.evaluate('(e)=>e.open=true')
+                  page.locator('#goal').fill('Buy now')
+                  page.locator('#generate').click()
+                  page.locator('[data-next-tab="storyboard"]').click()
+                  page.locator('[data-next-tab="create"]').click()
+                  for i,(name,color) in enumerate([('red',(255,0,0)),('green',(0,200,0)),('blue',(0,0,255))]):
+                      page.locator(f'[data-scene-result="{i}"]').set_input_files({'name':name+'.png','mimeType':'image/png','buffer':png(color)})
+                      page.wait_for_function('(i)=>document.querySelector("#fp-create-asset-"+i).textContent.includes("Ready for editor")',arg=i)
+                  page.locator('[data-next-tab="editor"]').click()
+                  page.wait_for_function('()=>document.querySelector("#fp-editor-status").textContent.includes("3 of 3 scenes have media.")')
+                  print('MEDIA_SYNC',page.locator('#fp-editor-status').inner_text(),flush=True)
+                  page.locator('#fp-preview-btn').click()
+                  page.wait_for_function('()=>document.querySelector("#fp-editor-status").textContent.includes("Preview ready")')
+                  print('PREVIEW',page.locator('#fp-editor-status').inner_text(),flush=True)
+                  page.locator('#fp-title').fill('FramePilot QA')
+                  audio=BytesIO()
+                  with wave.open(audio,'wb') as wav:
+                      wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+                      wav.writeframes(b''.join(struct.pack('<h',round(1500*math.sin(2*math.pi*440*n/16000))) for n in range(15*16000)))
+                  page.locator('#fp-audio').set_input_files({'name':'qa-tone.wav','mimeType':'audio/wav','buffer':audio.getvalue()})
+                  with page.expect_download(timeout=90000) as info:
+                      page.locator('#fp-export-btn').click()
+                  download=info.value
+                  page.wait_for_function('()=>document.querySelector("#fp-editor-status").textContent.includes("Export complete")')
+                  path=str(download.path())
+                  media=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',path]))
+                  packets=json.loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_packets','-show_entries','packet=pts_time,duration_time','-of','json',path]))['packets']
+                  duration=max(float(pkt['pts_time'])+(float(pkt['duration_time']) if pkt.get('duration_time','N/A')!='N/A' else 0) for pkt in packets if pkt.get('pts_time','N/A')!='N/A')
+                  video=next(s for s in media['streams'] if s['codec_type']=='video')
+                  sound=[s['codec_name'] for s in media['streams'] if s['codec_type']=='audio']
+                  pixels=[]
+                  for t in (3,8,13):
+                      pixels.append(list(subprocess.check_output(['ffmpeg','-v','error','-i',path,'-ss',str(t),'-frames:v','1','-vf','crop=2:2:180:250,scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'])))
+                  result={'filename':download.suggested_filename,'format':media['format']['format_name'],'width':video['width'],'height':video['height'],'duration_packet_seconds':duration,'audio_codecs':sound,'sample_pixels_3_8_13s':pixels,'page_errors':errors,'status':page.locator('#fp-editor-status').inner_text()}
+                  print('REAL_EXPORT_RESULT',json.dumps(result),flush=True)
+                  assert download.suggested_filename.endswith('.webm') and 'webm' in media['format']['format_name']
+                  assert 14 <= duration <= 17.5 and (video['width'],video['height'])==(360,640) and sound and not errors
+                  assert all(len(pixel)==3 for pixel in pixels) and all(pixel[i]>max(pixel[(i+1)%3],pixel[(i+2)%3])+40 for i,pixel in enumerate(pixels))
+                  browser.close()
+          finally:
+              server.shutdown()
+          PY
